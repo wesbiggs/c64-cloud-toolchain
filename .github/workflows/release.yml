@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
-# Build the toolchain from source, check it, and publish it as the release
-# asset setup.sh downloads, under setup.sh's RELEASE: the script at that
+# Build the toolchain from source, headless and GTK, check both, and
+# publish them as the release assets setup.sh downloads, under setup.sh's RELEASE: the script at that
 # tag fetches the asset built from it. Two ways to release: run this by
 # hand on main with "publish" ticked (it creates the tag on the commit it
 # built), or push the tag yourself (it must be RELEASE). Run by hand
-# without "publish", it builds and checks only, and keeps the tarball as
-# the run's artifact.
+# without "publish", it builds and checks only, and keeps the tarballs as
+# the run's artifacts.
 
 name: release
 
@@ -27,13 +27,23 @@ permissions:
   contents: write
 
 env:
-  ASSET: c64-toolchain-ubuntu24.04-x86_64.tgz
   PUBLISH: ${{ github.ref_type == 'tag' || (inputs.publish && github.ref == 'refs/heads/main') }}
 
 jobs:
+  # The asset names must be the ones setup.sh asks for; verify checks that.
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - ui: headless
+            asset: c64-toolchain-ubuntu24.04-x86_64.tgz
+          - ui: gtk
+            asset: c64-toolchain-gtk-ubuntu24.04-x86_64.tgz
+    env:
+      C64TC_UI: ${{ matrix.ui }}
+      ASSET: ${{ matrix.asset }}
     outputs:
       release: ${{ steps.release.outputs.release }}
 
@@ -60,40 +70,61 @@ jobs:
           fi
 
       - name: Build cc65 and VICE from source
-        run: sudo C64TC_FROM_SOURCE=1 ./setup.sh
+        run: sudo env C64TC_FROM_SOURCE=1 C64TC_UI="$C64TC_UI" ./setup.sh xdotool
 
       - name: Smoke test
         run: test/run.sh
 
+      - name: Keys reach the GTK VICE
+        if: matrix.ui == 'gtk'
+        run: test/keys.sh
+
       - name: Pack
-        run: tar -czf "$ASSET" -C / opt/c64-toolchain
+        run: |
+          tar -czf "$ASSET" -C / opt/c64-toolchain
+          cp /opt/c64-toolchain/VERSION "VERSION-$C64TC_UI"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: toolchain
-          path: ${{ env.ASSET }}
+          name: toolchain-${{ matrix.ui }}
+          path: |
+            ${{ env.ASSET }}
+            VERSION-${{ matrix.ui }}
 
-      # With a pushed tag the release goes on it; run by hand, gh makes the
-      # tag on the commit this built. Given the file, gh makes a draft,
-      # uploads it and only then publishes: releases here are immutable,
-      # so nothing can be added once one is out.
-      - name: Publish
-        if: env.PUBLISH == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ steps.release.outputs.release }}
-        run: |
-          gh release create "$RELEASE" "$ASSET" --target "$GITHUB_SHA" \
-            --title "$RELEASE" \
-            --notes "$(cat /opt/c64-toolchain/VERSION; echo; echo 'Built on ubuntu-24.04 into /opt/c64-toolchain.')"
-
-  # A fresh runner fetches what was just published, as a cloud session
-  # would, and runs the smoke test with it.
-  verify:
+  # With a pushed tag the release goes on it; run by hand, gh makes the tag
+  # on the commit this built. Given the files, gh makes a draft, uploads
+  # them and only then publishes: releases here are immutable, so nothing
+  # can be added once one is out.
+  publish:
     needs: build
     if: github.ref_type == 'tag' || (inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: toolchain-*
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.build.outputs.release }}
+        run: |
+          gh release create "$RELEASE" ./*.tgz -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$RELEASE" \
+            --notes "$(cat VERSION-headless; tail -1 VERSION-gtk; echo; echo 'Built on ubuntu-24.04 into /opt/c64-toolchain.')"
+
+  # A fresh runner fetches what was just published, as a cloud session
+  # would, and runs the smoke test with it.
+  verify:
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        ui: [headless, gtk]
 
     steps:
       - uses: actions/checkout@v5
@@ -101,7 +132,11 @@ jobs:
           ref: ${{ needs.build.outputs.release }}
 
       - name: Set up from the release
-        run: sudo C64TC_FALLBACK=none ./setup.sh
+        run: sudo C64TC_FALLBACK=none C64TC_UI=${{ matrix.ui }} ./setup.sh xdotool
 
       - name: Smoke test
         run: test/run.sh
+
+      - name: Keys reach the GTK VICE
+        if: matrix.ui == 'gtk'
+        run: test/keys.sh

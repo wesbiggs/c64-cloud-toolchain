@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 name: C64 cloud toolchain
 description: >-
-  cc65 and a headless VICE (x64sc, c1541, petcat ...) on an Ubuntu 24.04
-  runner, on the PATH, cached between runs.
+  cc65 and VICE (x64sc, x128, c1541, petcat ...), headless or with a GTK
+  window on Xvfb, on an Ubuntu 24.04 runner, on the PATH, cached between runs.
 author: Wes Biggs
 branding:
   icon: cpu
@@ -13,6 +13,12 @@ inputs:
     description: Extra apt packages the project wants too, separated by spaces (python3-pil, say).
     required: false
     default: ""
+  ui:
+    description: >-
+      Which VICE: "headless" (no window, no keyboard input) or "gtk" (VICE's
+      window on Xvfb, for tests that press keys in it or take screenshots).
+    required: false
+    default: headless
   cache:
     description: Keep the toolchain in the repository's Actions cache, keyed by this action's release.
     required: false
@@ -25,9 +31,12 @@ runs:
     - name: Prepare the toolchain's directory
       id: key
       shell: bash
+      env:
+        UI: ${{ inputs.ui }}
       run: |
         release=$(sed -n 's/^RELEASE=//p' "$GITHUB_ACTION_PATH/setup.sh")
-        echo "key=c64-cloud-toolchain-$release-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_OUTPUT"
+        case "$UI" in headless|gtk) ;; *) echo "::error::ui is headless or gtk, not '$UI'"; exit 1 ;; esac
+        echo "key=c64-cloud-toolchain-$release-$UI-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_OUTPUT"
         sudo mkdir -p /opt/c64-toolchain
         sudo chown "$(id -u):$(id -g)" /opt/c64-toolchain
 
@@ -45,9 +54,10 @@ runs:
       shell: bash
       env:
         PACKAGES: ${{ inputs.packages }}
+        UI: ${{ inputs.ui }}
       run: |
         # shellcheck disable=SC2086 # word-split on purpose: a list of packages
-        sudo env C64TC_FALLBACK=source "$GITHUB_ACTION_PATH/setup.sh" $PACKAGES
+        sudo env C64TC_FALLBACK=source C64TC_UI="$UI" "$GITHUB_ACTION_PATH/setup.sh" $PACKAGES
         if [ -x /opt/c64-toolchain/vice/bin/x64sc ]; then
           echo "C64TC_COMPLETE=1" >> "$GITHUB_ENV"
         fi

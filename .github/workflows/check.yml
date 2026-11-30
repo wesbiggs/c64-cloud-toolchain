@@ -20,16 +20,29 @@ jobs:
   action:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ui: [headless, gtk]
 
     steps:
       - uses: actions/checkout@v5
 
       - uses: ./
         with:
-          packages: python3-pil
+          ui: ${{ matrix.ui }}
+          packages: python3-pil ${{ matrix.ui == 'gtk' && 'xdotool' || '' }}
 
       - name: Smoke test
         run: test/run.sh
+
+      - name: Keys reach the GTK VICE
+        if: matrix.ui == 'gtk'
+        run: test/keys.sh
+
+      - name: Nothing in vice/bin is missing a library
+        run: |
+          ! ldd /opt/c64-toolchain/vice/bin/* 2>/dev/null | grep 'not found'
 
       - name: The extra package is there
         run: python3 -c 'import PIL'
@@ -45,10 +58,13 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Set up with Ubuntu's packages
-        run: sudo C64TC_PREBUILT=0 ./setup.sh
+        run: sudo C64TC_PREBUILT=0 ./setup.sh xdotool
 
       - name: Smoke test
         run: test/run.sh
+
+      - name: Keys reach Ubuntu's VICE
+        run: test/keys.sh
 
       - name: Run again, changing nothing
         run: sudo C64TC_PREBUILT=0 ./setup.sh
