@@ -82,8 +82,8 @@ d1d45afb46fd4e2b48d93ca367b889d75654a3b7acf73044e51f6d880c09369e  DRIVES/dos1541
 "
 
 # What the GTK VICE needs to build, and to run.
-GTK_BUILD="libgtk-3-dev libglew-dev libglib2.0-dev-bin"
-GTK_RUNTIME="libgtk-3-0t64 libglew2.2 xvfb"
+GTK_BUILD="libgtk-3-dev libglew-dev libglib2.0-dev-bin libevdev-dev"
+GTK_RUNTIME="libgtk-3-0t64 libglew2.2 libevdev2 xvfb"
 
 # The emulators, which in the GTK build want a display (the other tools in
 # vice/bin do not).

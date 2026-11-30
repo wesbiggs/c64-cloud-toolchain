@@ -30,10 +30,10 @@ boot() {
     set -e
     case $code in
         0) echo "smoke test, $name: passed" ;;
-        1) echo "smoke test, $name: FAILED, it never finished (or VICE failed)"; tail -20 "$out/$name.log" ;;
+        1) echo "smoke test, $name: FAILED, it never finished (or VICE failed)"; grep -v "^\(c128\|c64\)\?cartridge\|^CART:\|set_cartridge" "$out/$name.log" | tail -60 ;;
         2) echo "smoke test, $name: FAILED, the screen" ;;
         3) echo "smoke test, $name: FAILED, the character ROM" ;;
-        *) echo "smoke test, $name: FAILED, exit $code"; tail -20 "$out/$name.log" ;;
+        *) echo "smoke test, $name: FAILED, exit $code"; grep -v "^\(c128\|c64\)\?cartridge\|^CART:\|set_cartridge" "$out/$name.log" | tail -60 ;;
     esac
     return $code
 }
