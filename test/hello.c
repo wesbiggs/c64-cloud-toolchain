@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * The toolchain's smoke test. test/run.sh builds this with cl65, puts it
- * on a disk image with c1541 and boots it in x64sc from the disk, through
+ * on a disk image with c1541 and boots it in x64sc (and x128) from the disk, through
  * the 1541's own ROM (true drive emulation), so getting here at all says
  * cc65, c1541, VICE and the KERNAL, BASIC and drive ROMs work. It then
  * checks the screen and the character ROM, and tells VICE how it went by
